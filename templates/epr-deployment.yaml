@@ -14,6 +14,8 @@ spec:
       labels:
         app: {{ .Values.epr.name }}
     spec:
+      nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 8 }}
       containers:
         - name: package-registry
           image: {{ .Values.epr.image }}

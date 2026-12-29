@@ -17,6 +17,8 @@ spec:
     replicas: {{ .Values.fleetServer.replicas }}
     podTemplate:
       spec:
+        nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 10 }}
         serviceAccountName: fleet-server
         automountServiceAccountToken: true
 {{- with .Values.fleetServer.imagePullSecrets }}

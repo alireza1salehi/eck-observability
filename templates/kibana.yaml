@@ -7,6 +7,10 @@ spec:
   version: {{ .Values.kibana.version }}
   image: {{ .Values.kibana.image }}
   count: {{ .Values.kibana.count }}
+  podTemplate:
+    spec:
+      nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 8 }}
   elasticsearchRef:
     name: {{ .Values.elasticsearch.name }}
   config:

@@ -22,8 +22,11 @@ spec:
       count: {{ .Values.elasticsearch.nodes.master.count }}
       config:
         node.store.allow_mmap: false
+        node.roles: ["master"]
       podTemplate:
         spec:
+          nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 12 }}
           containers:
             - name: elasticsearch
               image: {{ .Values.elasticsearch.image }}
@@ -54,6 +57,8 @@ spec:
         node.roles: ["data_hot", "data_content", "ingest"]
       podTemplate:
         spec:
+          nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 12 }}
           containers:
             - name: elasticsearch
               image: {{ .Values.elasticsearch.image }}

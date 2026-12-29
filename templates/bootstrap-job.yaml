@@ -14,6 +14,8 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 8 }}
       containers:
       - name: bootstrap
         image: 192.168.31.163/soc-devops/curl-jq:4.0.3

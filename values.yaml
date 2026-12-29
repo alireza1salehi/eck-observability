@@ -1,10 +1,16 @@
 namespace: elastic-system
+# The cluster notes label worker-02 and worker-03 with node-role=general.
+# Apply this selector to every workload created by this chart.
+nodeSelector:
+  node-role: general
+
 elasticsearch:
   name: elasticsearch
   version: 9.5.7
   namespace: elastic-system
   image: "192.168.31.163/soc-devops/elasticsearch:v9.5.7"
-  #publicURL: "https://elasticsearch-es-http.elastic-system.svc:9200"
+  # Public HAProxy URL advertised to Fleet-managed agents.
+  publicURL: "https://elasticsearch.soc.caspian.com"
   updateStrategy:
     changeBudget:
       maxSurge: 1
@@ -14,7 +20,7 @@ elasticsearch:
       name: master
       count: 2
       storageSize: 1Gi
-      storageClassName: ""
+      storageClassName: longhorn
       resources:
         requests:
           cpu: 2
@@ -26,7 +32,7 @@ elasticsearch:
       name: hot
       count: 2
       storageSize: 2Gi
-      storageClassName: ""
+      storageClassName: longhorn
       resources:
         requests:
           cpu: 2
@@ -46,6 +52,8 @@ kibana:
   namespace: elastic-system
   version: "9.5.7"
   image: "192.168.31.163/soc-devops/kibana:v9.5.7"
+  # Browser URL through HAProxy. Bootstrap jobs continue using the in-cluster service.
+  publicURL: "https://kibana.soc.caspian.com"
   count: 1
   updateStrategy:
     maxSurge: 1
@@ -80,7 +88,8 @@ fleetServer:
   version: "9.5.7"
   image: "192.168.31.163/soc-devops/elastic-agent:9.5.7"
   imagePullSecrets: []
-  publicURL: "https://fleet-server-agent-http.elastic-system.svc:8220"
+  # Public Fleet Server URL advertised to enrolled agents through HAProxy.
+  publicURL: "https://fleet.soc.caspian.com"
   replicas: 2
   policyID: "eck-fleet-server"
   # ECK creates the secure Elasticsearch/Kibana associations and enrolls Fleet
@@ -108,3 +117,7 @@ epr:
   image: "repository.caspian.com:8443/package-registry:v9.5.7"
   service:
     port: 8080
+
+# Detection-as-code is optional. Defining it avoids nil values in its template.
+dac:
+  enabled: false

@@ -13,6 +13,8 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      nodeSelector:
+{{ toYaml .Values.nodeSelector | indent 8 }}
       activeDeadlineSeconds: 3600
       containers:
         - name: create-ilm
