@@ -206,7 +206,7 @@ config:
 
   metrics:
     # port defines the port to expose operator metrics. Set to 0 to disable metrics reporting.
-    port: "0"
+    port: "9464"
     # secureMode contains the options for enabling and configuring RBAC and TLS/HTTPs for the metrics endpoint.
     secureMode:
       # secureMode.enabled specifies whether to enable RBAC and TLS/HTTPs for the metrics endpoint.

@@ -18,9 +18,9 @@ elasticsearch:
   nodes:
     master:
       name: master
-      count: 2
+      count: 3
       storageSize: 1Gi
-      storageClassName: longhorn
+      storageClassName: longhorn-replicated
       resources:
         requests:
           cpu: 2
@@ -32,7 +32,7 @@ elasticsearch:
       name: hot
       count: 2
       storageSize: 2Gi
-      storageClassName: longhorn
+      storageClassName: longhorn-replicated
       resources:
         requests:
           cpu: 2
@@ -52,7 +52,7 @@ kibana:
   namespace: elastic-system
   version: "9.5.7"
   image: "192.168.31.163/soc-devops/kibana:v9.5.7"
-  # Browser URL through HAProxy. Bootstrap jobs continue using the in-cluster service.
+  # Browser URL through HAProxy.
   publicURL: "https://kibana.soc.caspian.com"
   count: 1
   updateStrategy:
@@ -69,6 +69,13 @@ kibana:
 ilm:
   enabled: true
   policyName: "caspian-logs-ilm-policy"
+  indexTemplateName: "caspian-logs-index-template"
+  indexPatterns:
+    - "logs-*"
+    - "metrics-*"
+    - "traces-*"
+  # Keep this tag synchronized with the image mirrored into the private registry.
+  image: "repository.caspian.com:8443/docker-proxy/curlimages/curl:8.12.1"
   phases:
     hot:
       maxAge: "1d"

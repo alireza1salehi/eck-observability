@@ -18,7 +18,7 @@ spec:
       activeDeadlineSeconds: 3600
       containers:
         - name: create-ilm
-          image: repository.caspian.com:8443/docker-proxy/curlimages/curl:latest
+          image: {{ .Values.ilm.image | quote }}
           command:
             - /bin/sh
             - -c
@@ -40,12 +40,36 @@ spec:
 
               cat /config/policy.json
               echo "Creating ILM policy..."
-              curl -k -u elastic:$ES_PASSWORD \
+              curl --fail --silent --show-error -k -u "elastic:$ES_PASSWORD" \
                 -X PUT "https://{{ .Values.elasticsearch.name }}-es-http:9200/_ilm/policy/{{ .Values.ilm.policyName }}" \
                 -H "Content-Type: application/json" \
                 -d @/config/policy.json
 
-              echo "ILM policy created successfully!"
+              echo "Creating index template..."
+              cat > /tmp/index-template.json <<'TEMPLATE'
+              {
+                "index_patterns": {{ .Values.ilm.indexPatterns | toJson }},
+                "priority": 500,
+                "data_stream": {},
+                "template": {
+                  "settings": {
+                    "index.lifecycle.name": "{{ .Values.ilm.policyName }}"
+                  }
+                }
+              }
+              TEMPLATE
+              curl --fail --silent --show-error -k -u "elastic:$ES_PASSWORD" \
+                -X PUT "https://{{ .Values.elasticsearch.name }}-es-http:9200/_index_template/{{ .Values.ilm.indexTemplateName }}" \
+                -H "Content-Type: application/json" \
+                -d @/tmp/index-template.json
+
+              echo "Applying ILM policy to existing matching indices and data streams..."
+              curl --fail --silent --show-error -k -u "elastic:$ES_PASSWORD" \
+                -X PUT "https://{{ .Values.elasticsearch.name }}-es-http:9200/logs-*,metrics-*,traces-*/_settings?expand_wildcards=all&allow_no_indices=true" \
+                -H "Content-Type: application/json" \
+                -d '{"index.lifecycle.name":"{{ .Values.ilm.policyName }}"}'
+
+              echo "ILM policy and index template created successfully!"
           env:
             - name: ES_PASSWORD
               valueFrom:

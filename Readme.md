@@ -11,7 +11,7 @@ kubectl get nodes -L node-role
 kubectl get storageclass longhorn
 ```
 
-The chart schedules its pods on nodes labeled `node-role=general` and stores Elasticsearch data in the `longhorn` StorageClass. The cluster notes specify worker-02 and worker-03 for these roles.
+The chart schedules its pods on nodes labeled `node-role=general`. Longhorn must be installed first, with disks available on worker-02 and worker-03. This chart creates `longhorn-replicated` with two Longhorn replicas for Elasticsearch volumes.
 
 ## Step 2: Create the namespace
 
@@ -54,7 +54,7 @@ helm upgrade --install eck-elk . \
   --timeout 30m
 ```
 
-The chart uses the images and settings in `values.yaml`. Confirm the configured Harbor images exist and that HAProxy routes these hostnames to the corresponding Kubernetes services:
+The chart uses the images and settings in `values.yaml`. Confirm the configured Harbor images exist (including the pinned ILM helper image) and that HAProxy routes these hostnames to the corresponding Kubernetes services:
 
 - `https://elasticsearch.soc.caspian.com`
 - `https://kibana.soc.caspian.com`
@@ -68,7 +68,7 @@ kubectl get pvc -n elastic-system
 kubectl get jobs -n elastic-system
 ```
 
-ELK pods should land on worker-02 and worker-03. Elasticsearch PVCs should bind using Longhorn. Check failed jobs and pod events if anything is not ready:
+ELK pods should land on worker-02 and worker-03. Elasticsearch PVCs should bind using `longhorn-replicated`. The ILM job installs a policy and data-stream index template for `logs-*`, `metrics-*`, and `traces-*`, and applies the policy to existing matching indices and data streams. Changing the StorageClass does not migrate existing PVCs; existing Elasticsearch data needs a planned migration before replacing those PVCs. Check failed jobs and pod events if anything is not ready:
 
 ```bash
 kubectl describe pod -n elastic-system <pod-name>
