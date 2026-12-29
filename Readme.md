@@ -1,28 +1,93 @@
-## 1. Install ECK operator and CRDs
+# Install the ECK and ELK stack
 
-If the repository is not already configured, add it once and update the chart index:
+Run these commands from the project directory on a machine with `kubectl` and Helm access to the cluster.
+
+## Step 1: Check the cluster
+
+Confirm the worker labels and Longhorn StorageClass exist:
+
+```bash
+kubectl get nodes -L node-role
+kubectl get storageclass longhorn
+```
+
+The chart schedules its pods on nodes labeled `node-role=general` and stores Elasticsearch data in the `longhorn` StorageClass. The cluster notes specify worker-02 and worker-03 for these roles.
+
+## Step 2: Create the namespace
+
+```bash
+kubectl create namespace elastic-system --dry-run=client -o yaml | kubectl apply -f -
+```
+
+## Step 3: Install the ECK operator
+
+The operator image must be available from the configured Harbor registry on the worker nodes.
 
 ```bash
 helm repo add elastic https://helm.elastic.co
 helm repo update
-```
-
-Install the operator chart version matching the image tag in its values file:
-
-```bash
 helm upgrade --install elastic-operator elastic/eck-operator \
   --version 3.5.0 \
   --namespace elastic-system \
-  --create-namespace `
-  --values .\deploy\eck-operator\eck-operator-values.yml \
+  --values deploy/eck-operator-values.yml \
   --timeout 10m
 ```
 
-`installCRDs: true` in the operator values installs the ECK CRDs. `managedNamespaces: []` makes this operator watch all namespaces; the Elasticsearch and Kibana resources below are created in `elastic`.
-
-Wait for the operator and verify the CRDs:
+Wait for ECK:
 
 ```bash
 kubectl rollout status statefulset/elastic-operator -n elastic-system --timeout=5m
-kubectl get crd elasticsearches.elasticsearch.k8s.elastic.co kibanas.kibana.k8s.elastic.co
 ```
+
+## Step 4: Check the chart
+
+```bash
+helm lint .
+helm template eck-elk .
+```
+
+## Step 5: Install Elasticsearch, Kibana, and Fleet
+
+```bash
+helm upgrade --install eck-elk . \
+  --namespace elastic-system \
+  --timeout 30m
+```
+
+The chart uses the images and settings in `values.yaml`. Confirm the configured Harbor images exist and that HAProxy routes these hostnames to the corresponding Kubernetes services:
+
+- `https://elasticsearch.soc.caspian.com`
+- `https://kibana.soc.caspian.com`
+- `https://fleet.soc.caspian.com`
+
+## Step 6: Check the rollout
+
+```bash
+kubectl get pods -n elastic-system -o wide
+kubectl get pvc -n elastic-system
+kubectl get jobs -n elastic-system
+```
+
+ELK pods should land on worker-02 and worker-03. Elasticsearch PVCs should bind using Longhorn. Check failed jobs and pod events if anything is not ready:
+
+```bash
+kubectl describe pod -n elastic-system <pod-name>
+kubectl logs -n elastic-system job/caspian-logs-ilm-policy-creator
+```
+
+## Step 7: Get the Elasticsearch password
+
+```bash
+kubectl get secret elasticsearch-es-elastic-user -n elastic-system \
+  -o jsonpath='{.data.elastic}' | base64 -d; echo
+```
+
+## Uninstall
+
+Remove the ELK resources with Helm:
+
+```bash
+helm uninstall eck-elk -n elastic-system
+```
+
+Keep the ECK operator installed if other Elastic resources use it. Review PVC retention and back up Elasticsearch data before deleting storage resources.

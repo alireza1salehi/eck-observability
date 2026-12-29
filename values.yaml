@@ -64,9 +64,7 @@ kibana:
     nodePort: 32601
   fleet:
     enabled: true
-    bootstrap:
-      enabled: true
-      name: kibana-post-install-configs
+    isAirGapped: true
 
 ilm:
   enabled: true
