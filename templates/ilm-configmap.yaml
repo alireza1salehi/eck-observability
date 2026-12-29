@@ -1,0 +1,45 @@
+{{- if .Values.ilm.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.ilm.policyName }}-config
+  namespace: {{ .Values.elasticsearch.namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"                        # ← runs first
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+  policy.json: |
+    {
+      "policy": {
+        "phases": {
+          "hot": {
+            "min_age": "1m",
+            "actions": {
+              "rollover": {
+                "max_age": {{ .Values.ilm.phases.hot.maxAge | quote }},
+                "max_size": {{ .Values.ilm.phases.hot.maxSize | quote }}
+              }
+            }
+          },
+          "warm": {
+            "min_age": {{ .Values.ilm.phases.warm.minAge | quote }},
+            "actions": {
+              "shrink": {
+                "number_of_shards": 1
+              },
+              "forcemerge": {
+                "max_num_segments": 1
+              }
+            }
+          },
+          "delete": {
+            "min_age": {{ .Values.ilm.phases.delete.minAge | quote }},
+            "actions": {
+              "delete": {}
+            }
+          }
+        }
+      }
+    }
+{{- end }}

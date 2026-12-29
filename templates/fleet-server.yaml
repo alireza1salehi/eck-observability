@@ -1,0 +1,58 @@
+{{- if .Values.fleetServer.enabled }}
+apiVersion: agent.k8s.elastic.co/v1alpha1
+kind: Agent
+metadata:
+  name: {{ .Values.fleetServer.name }}
+  namespace: {{ .Values.fleetServer.namespace }}
+spec:
+  version: {{ .Values.fleetServer.version }}
+  kibanaRef:
+    name: {{ .Values.kibana.name }}
+  elasticsearchRefs:
+    - name: {{ .Values.elasticsearch.name }}
+  mode: fleet
+  fleetServerEnabled: true
+  policyID: {{ .Values.fleetServer.policyID }}
+  deployment:
+    replicas: {{ .Values.fleetServer.replicas }}
+    podTemplate:
+      spec:
+        serviceAccountName: fleet-server
+        automountServiceAccountToken: true
+{{- with .Values.fleetServer.imagePullSecrets }}
+        imagePullSecrets:
+{{ toYaml . | indent 10 }}
+{{- end }}
+        securityContext:
+          runAsUser: 0
+        volumes:
+          - name: agent-data
+            emptyDir: {}
+        containers:
+          - name: agent
+            image: {{ .Values.fleetServer.image }}
+{{- if .Values.fleetServer.legacyTokenJob.enabled }}
+            env:
+              - name: FLEET_SERVER_SERVICE_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: {{ .Values.fleetServer.name }}-token
+                    key: service_token
+{{- end }}
+            resources:
+{{ toYaml .Values.fleetServer.resources | indent 14 }}
+  http:
+    service:
+      spec:
+        type: {{ .Values.fleetServer.service.type }}
+        ports:
+          - name: https
+            port: {{ .Values.fleetServer.service.port | int }}
+            targetPort: 8220
+{{- if or (eq .Values.fleetServer.service.type "NodePort") (eq .Values.fleetServer.service.type "LoadBalancer") }}
+            nodePort: {{ .Values.fleetServer.service.nodePort | int }}
+{{- end }}
+    tls:
+      selfSignedCertificate:
+        disabled: {{ .Values.fleetServer.tls.disabled | default false }}
+{{- end }}

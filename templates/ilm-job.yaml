@@ -1,0 +1,60 @@
+{{- if .Values.ilm.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Values.ilm.policyName }}-creator
+  namespace: {{ .Values.elasticsearch.namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "1"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      activeDeadlineSeconds: 3600
+      containers:
+        - name: create-ilm
+          image: repository.caspian.com:8443/docker-proxy/curlimages/curl:latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for Elasticsearch..."
+              ATTEMPT=0
+              MAX_ATTEMPTS=10
+              until curl -s -k -u elastic:$ES_PASSWORD \
+                https://{{ .Values.elasticsearch.name }}-es-http:9200/_cluster/health \
+                | grep -q '"status":"green"\|"status":"yellow"'; do
+                ATTEMPT=$((ATTEMPT + 1))
+                if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+                  echo "Elasticsearch not ready after $MAX_ATTEMPTS attempts. Exiting."
+                  exit 1
+                fi
+                echo "ES not ready yet, attempt $ATTEMPT/$MAX_ATTEMPTS, retrying in 5s..."
+                sleep 5
+              done
+
+              cat /config/policy.json
+              echo "Creating ILM policy..."
+              curl -k -u elastic:$ES_PASSWORD \
+                -X PUT "https://{{ .Values.elasticsearch.name }}-es-http:9200/_ilm/policy/{{ .Values.ilm.policyName }}" \
+                -H "Content-Type: application/json" \
+                -d @/config/policy.json
+
+              echo "ILM policy created successfully!"
+          env:
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.elasticsearch.name }}-es-elastic-user
+                  key: elastic
+          volumeMounts:
+            - name: policy-config
+              mountPath: /config
+      volumes:
+        - name: policy-config
+          configMap:
+            name: {{ .Values.ilm.policyName }}-config
+{{- end }}

@@ -1,0 +1,104 @@
+{{- if .Values.dac.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.dac.name }}
+  namespace: {{ .Values.dac.namespace | default .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Values.dac.name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: detection-as-code
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Values.dac.name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Values.dac.name }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: detection-as-code
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+{{- with .Values.dac.imagePullSecrets }}
+      imagePullSecrets:
+{{ toYaml . | indent 8 }}
+{{- end }}
+      containers:
+        - name: dac
+          image: {{ .Values.dac.image | quote }}
+          imagePullPolicy: {{ .Values.dac.imagePullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+            - while true; do sleep 3600; done
+          env:
+            - name: BUILTIN_RULES_DIR
+              value: /opt/detection-rules/rules
+            - name: CUSTOM_RULES_DIR
+              value: /custom_rules
+            - name: RULE_BUILD_DIR
+              value: /build
+            - name: DR_KIBANA_URL
+              value: {{ .Values.dac.kibanaURL | quote }}
+            - name: DR_ELASTICSEARCH_URL
+              value: {{ .Values.dac.elasticsearchURL | quote }}
+{{- if .Values.dac.apiKeySecret.name }}
+            - name: DR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.dac.apiKeySecret.name }}
+                  key: {{ .Values.dac.apiKeySecret.key }}
+{{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+          resources:
+{{ toYaml .Values.dac.resources | indent 12 }}
+          readinessProbe:
+            exec:
+              command:
+                - test
+                - -d
+                - /custom_rules
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          volumeMounts:
+            - name: custom-rules
+              mountPath: /custom_rules
+            - name: build
+              mountPath: /build
+      volumes:
+        - name: custom-rules
+{{- if .Values.dac.storage.customRules.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.dac.storage.customRules.existingClaim }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+        - name: build
+{{- if .Values.dac.storage.build.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.dac.storage.build.existingClaim }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- end }}

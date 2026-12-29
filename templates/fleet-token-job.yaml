@@ -1,0 +1,125 @@
+{{- if and .Values.fleetServer.enabled .Values.fleetServer.legacyTokenJob.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fleet-token-generator
+  namespace: {{ .Values.fleetServer.namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      serviceAccountName: fleet-token-job
+      restartPolicy: Never
+      containers:
+        - name: token-gen
+          image: repository.caspian.com:8443/alpine-k8s:1.30.0
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -ex
+
+              NAMESPACE="{{ .Values.fleetServer.namespace }}"
+              SECRET_NAME="{{ .Values.fleetServer.name }}-token"
+              ES_USER_SECRET="{{ .Values.elasticsearch.name }}-es-elastic-user"
+              ES_SVC="{{ .Values.elasticsearch.name }}-es-http"
+              KIBANA_SVC="{{ .Values.kibana.name }}-kb-http"
+
+              echo "=== Checking for existing secret: $SECRET_NAME ==="
+              EXISTING=""
+              if kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
+                EXISTING=$(kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" -o jsonpath='{.data.service_token}' 2>/dev/null | base64 -d 2>/dev/null || true)
+              fi
+
+              if [ -n "$EXISTING" ]; then
+                echo "=== Existing token found (length ${#EXISTING}), verifying it still authenticates against Elasticsearch ==="
+
+                # Give ES a moment if it's mid-restart; don't fail validation just because ES isn't reachable yet.
+                AUTH_CODE=""
+                TRIES=0
+                until [ "$TRIES" -gt 12 ]; do
+                  AUTH_CODE=$(curl -sk -o /dev/null -w '%{http_code}' \
+                    -H "Authorization: Bearer $EXISTING" \
+                    "https://$ES_SVC.$NAMESPACE.svc:9200/_security/_authenticate" || true)
+                  if [ "$AUTH_CODE" = "200" ] || [ "$AUTH_CODE" = "401" ]; then
+                    break
+                  fi
+                  echo "ES not reachable yet for token validation (curl returned '$AUTH_CODE'), retrying..."
+                  TRIES=$((TRIES+1))
+                  sleep 5
+                done
+
+                if [ "$AUTH_CODE" = "200" ]; then
+                  echo "Existing token is valid, skipping generation."
+                  exit 0
+                else
+                  echo "Existing token failed validation (HTTP $AUTH_CODE). Deleting stale secret and regenerating."
+                  kubectl delete secret "$SECRET_NAME" -n "$NAMESPACE" --ignore-not-found
+                fi
+              fi
+
+              echo "=== No valid existing token found, proceeding to generate one ==="
+
+              echo "=== Waiting for $ES_USER_SECRET ==="
+              TRIES=0
+              until kubectl get secret "$ES_USER_SECRET" -n "$NAMESPACE" >/dev/null 2>&1; do
+                TRIES=$((TRIES+1))
+                if [ "$TRIES" -gt 60 ]; then
+                  echo "ERROR: timed out waiting for secret $ES_USER_SECRET"
+                  exit 1
+                fi
+                sleep 5
+              done
+              echo "Found $ES_USER_SECRET"
+
+              PASS=$(kubectl get secret "$ES_USER_SECRET" -n "$NAMESPACE" -o jsonpath='{.data.elastic}' | base64 -d)
+              if [ -z "$PASS" ]; then
+                echo "ERROR: elastic password came back empty"
+                exit 1
+              fi
+
+              echo "=== Waiting for Kibana at https://$KIBANA_SVC:5601 ==="
+              TRIES=0
+              until [ "$(curl -sk -o /dev/null -w '%{http_code}' https://$KIBANA_SVC:5601/api/status)" = "200" ]; do
+                TRIES=$((TRIES+1))
+                if [ "$TRIES" -gt 60 ]; then
+                  echo "ERROR: timed out waiting for Kibana to respond 200"
+                  exit 1
+                fi
+                sleep 5
+              done
+              echo "Kibana is up"
+
+              echo "=== Requesting fleet-server service token ==="
+              RESPONSE=$(curl -sk -w '\n%{http_code}' -u "elastic:$PASS" -X POST "https://$KIBANA_SVC:5601/api/fleet/service_tokens" -H 'kbn-xsrf: true')
+              HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+              BODY=$(echo "$RESPONSE" | sed '$d')
+
+              echo "Kibana response code: $HTTP_CODE"
+              echo "Kibana response body: $BODY"
+
+              if [ "$HTTP_CODE" != "200" ]; then
+                echo "ERROR: Kibana returned non-200 while creating service token"
+                exit 1
+              fi
+
+              TOKEN=$(echo "$BODY" | jq -r '.value')
+
+              if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
+                echo "ERROR: could not parse token value from Kibana response"
+                exit 1
+              fi
+
+              echo "=== Writing secret $SECRET_NAME ==="
+              kubectl create secret generic "$SECRET_NAME" -n "$NAMESPACE" \
+                --from-literal=service_token="$TOKEN" \
+                --dry-run=client -o yaml | kubectl apply -f -
+
+              echo "=== Verifying secret was written ==="
+              kubectl get secret "$SECRET_NAME" -n "$NAMESPACE"
+
+              echo "Done."
+{{- end }}

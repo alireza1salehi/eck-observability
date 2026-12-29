@@ -1,0 +1,42 @@
+{{- if .Values.kibana.fleet.bootstrap.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fleet-bootstrap
+  namespace: {{ .Values.kibana.namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: bootstrap
+        image: repository.caspian.com:8443/curl-jq:4.0.3
+        securityContext:
+          runAsUser: 0  # Required to install jq using apk
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+            echo "Executing bootstrap..."
+            /bin/sh /scripts/bootstrap.sh
+        env:
+          - name: KIBANA_URL
+            value: "https://{{ .Values.kibana.name }}-kb-http.{{ .Values.kibana.namespace }}.svc:{{ .Values.kibana.service.port }}"
+          - name: ES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.elasticsearch.name }}-es-elastic-user
+                key: elastic
+        volumeMounts:
+          - name: scripts
+            mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: fleet-bootstrap-scripts
+{{- end }}

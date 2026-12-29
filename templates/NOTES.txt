@@ -1,0 +1,12 @@
+ECK stack deployed.
+
+Elasticsearch: {{ .Release.Name }}-es-http (port 9200)
+Kibana:        {{ .Release.Name }}-kb-http (port 5601)
+
+Get the NodePort assignments:
+  kubectl get svc -n {{ .Values.namespace }}
+
+Get the 'elastic' superuser password:
+  kubectl get secret elasticsearch-es-elastic-user \
+    -n {{ .Values.namespace }} \
+    -o jsonpath='{.data.elastic}' | base64 -d

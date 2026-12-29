@@ -1,0 +1,110 @@
+namespace: elastic-system
+elasticsearch:
+  name: elasticsearch
+  version: 9.5.7
+  namespace: elastic-system
+  image: "192.168.31.163/soc-devops/elasticsearch:v9.5.7"
+  #publicURL: "https://elasticsearch-es-http.elastic-system.svc:9200"
+  updateStrategy:
+    changeBudget:
+      maxSurge: 1
+      maxUnavailable: 0
+  nodes:
+    master:
+      name: master
+      count: 2
+      storageSize: 1Gi
+      storageClassName: ""
+      resources:
+        requests:
+          cpu: 2
+          memory: 2Gi
+        limits:
+          cpu: 4
+          memory: 4Gi
+    hot:
+      name: hot
+      count: 2
+      storageSize: 2Gi
+      storageClassName: ""
+      resources:
+        requests:
+          cpu: 2
+          memory: 4Gi
+        limits:
+          cpu: 4
+          memory: 8Gi
+  service:
+    type: NodePort
+    port: 9200
+    nodePort: 32100
+
+  
+
+kibana:
+  name: kibana
+  namespace: elastic-system
+  version: "9.5.7"
+  image: "192.168.31.163/soc-devops/kibana:v9.5.7"
+  count: 1
+  updateStrategy:
+    maxSurge: 1
+    maxUnavailable: 0
+  service:
+    type: NodePort
+    port: 5601
+    nodePort: 32601
+  fleet:
+    enabled: true
+    bootstrap:
+      enabled: true
+      name: kibana-post-install-configs
+
+ilm:
+  enabled: true
+  policyName: "caspian-logs-ilm-policy"
+  phases:
+    hot:
+      maxAge: "1d"
+      maxSize: "10gb"
+    warm:
+      minAge: "7d"
+    delete:
+      minAge: "10d"
+
+
+fleetServer:
+  enabled: true
+  name: fleet-server
+  namespace: elastic-system
+  version: "9.5.7"
+  image: "192.168.31.163/soc-devops/elastic-agent:9.5.7"
+  imagePullSecrets: []
+  publicURL: "https://fleet-server-agent-http.elastic-system.svc:8220"
+  replicas: 2
+  policyID: "eck-fleet-server"
+  # ECK creates the secure Elasticsearch/Kibana associations and enrolls Fleet
+  # Server. Keep the old token generator disabled unless migrating a legacy install.
+  legacyTokenJob:
+    enabled: false
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  tls:
+    disabled: false
+  service:
+    type: NodePort
+    port: 8220
+    nodePort: 32220
+
+epr:
+  enabled: true
+  name: elastic-package-registry
+  namespace: elastic-system
+  image: "repository.caspian.com:8443/package-registry:v9.5.7"
+  service:
+    port: 8080
