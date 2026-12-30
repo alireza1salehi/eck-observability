@@ -48,9 +48,14 @@ helm template eck-elk .
 
 ## Step 5: Install Elasticsearch, Kibana, and Fleet
 
+When using Helm 4, disable server-side apply for this chart. ECK also manages
+fields in the Elasticsearch resource, so server-side apply can conflict with
+the operator over `spec.nodeSets`.
+
 ```bash
 helm upgrade --install eck-elk . \
   --namespace elastic-system \
+  --server-side=false \
   --timeout 30m
 ```
 

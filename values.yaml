@@ -8,7 +8,7 @@ elasticsearch:
   name: elasticsearch
   version: 9.5.7
   namespace: elastic-system
-  image: "192.168.31.163/soc-devops/elasticsearch:v9.5.7"
+  image: "192.168.31.163/soc-devops/elasticsearch:9.5.7"
   # Public HAProxy URL advertised to Fleet-managed agents.
   publicURL: "https://elasticsearch.soc.caspian.com"
   updateStrategy:
@@ -51,7 +51,7 @@ kibana:
   name: kibana
   namespace: elastic-system
   version: "9.5.7"
-  image: "192.168.31.163/soc-devops/kibana:v9.5.7"
+  image: "192.168.31.163/soc-devops/kibana:9.5.7"
   # Browser URL through HAProxy.
   publicURL: "https://kibana.soc.caspian.com"
   count: 1
@@ -75,7 +75,7 @@ ilm:
     - "metrics-*"
     - "traces-*"
   # Keep this tag synchronized with the image mirrored into the private registry.
-  image: "repository.caspian.com:8443/docker-proxy/curlimages/curl:8.12.1"
+  image: "192.168.31.163/soc-devops/curl-jq:4.0.3"
   phases:
     hot:
       maxAge: "1d"
@@ -119,10 +119,6 @@ epr:
   enabled: false
   name: elastic-package-registry
   namespace: elastic-system
-  image: "repository.caspian.com:8443/package-registry:v9.5.7"
+  image: "repository.caspian.com:8443/package-registry:9.5.7"
   service:
     port: 8080
-
-# Detection-as-code is optional. Defining it avoids nil values in its template.
-dac:
-  enabled: false
