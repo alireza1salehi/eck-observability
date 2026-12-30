@@ -18,8 +18,8 @@ elasticsearch:
   nodes:
     master:
       name: master
-      count: 3
-      storageSize: 1Gi
+      count: 2
+      storageSize: 20Gi
       storageClassName: longhorn-replicated
       resources:
         requests:
@@ -31,7 +31,7 @@ elasticsearch:
     hot:
       name: hot
       count: 2
-      storageSize: 2Gi
+      storageSize: 50Gi
       storageClassName: longhorn-replicated
       resources:
         requests:
@@ -116,7 +116,7 @@ fleetServer:
     nodePort: 32220
 
 epr:
-  enabled: true
+  enabled: false
   name: elastic-package-registry
   namespace: elastic-system
   image: "repository.caspian.com:8443/package-registry:v9.5.7"
